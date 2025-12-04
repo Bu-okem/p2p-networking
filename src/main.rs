@@ -2,9 +2,70 @@ use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() {
-    println!("GM!");
+    // 1. Setup the Network (3 isolated nodes)
+    let mut node_a = Node::new("Node A".to_string());
+    let mut node_b = Node::new("Node B".to_string());
+    let mut node_c = Node::new("Node C".to_string());
+
+    // 2. THE SPLIT (Both mine Block 1 separately)
+    let genesis_hash = node_a.chain.chain.last().unwrap().hash.clone();
+
+    // Node A's version of history
+    let mut block_1_a = Block {
+        index: 1,
+        timestamp: "now".to_string(),
+        data: "Alice pays Bob".to_string(), // <--- Conflict!
+        previous_hash: genesis_hash.clone(),
+        hash: "".to_string(),
+        validator: "Node A".to_string(),
+    };
+    block_1_a.hash = block_1_a.calculate_hash();
+    node_a.chain.chain.push(block_1_a);
+
+    // Node B's version of history
+    let mut block_1_b = Block {
+        index: 1,
+        timestamp: "now".to_string(),
+        data: "Alice pays Charlie".to_string(), // <--- Conflict!
+        previous_hash: genesis_hash.clone(),
+        hash: "".to_string(),
+        validator: "Node B".to_string(),
+    };
+    block_1_b.hash = block_1_b.calculate_hash();
+    node_b.chain.chain.push(block_1_b);
+
+    // 3. THE RACE (Node A gets ahead)
+    let mut block_2_a = Block {
+        index: 2,
+        timestamp: "now".to_string(),
+        data: "Bob pays Dave".to_string(),
+        previous_hash: node_a.chain.chain.last().unwrap().hash.clone(),
+        hash: "".to_string(),
+        validator: "Node A".to_string(),
+    };
+    block_2_a.hash = block_2_a.calculate_hash();
+    node_a.chain.chain.push(block_2_a);
+
+    // 4. THE RESOLUTION
+    println!("--- Node C connects to Node B (Short Chain) ---");
+    // Node C sees B's chain (Length 2) and accepts it because it's longer than Genesis (Length 1)
+    node_c.receive_block(node_b.chain.chain.clone());
+    println!(
+        "Node C latest block: {}",
+        node_c.chain.chain.last().unwrap().data
+    );
+
+    println!("\n--- Node C connects to Node A (Long Chain) ---");
+    // Node C sees A's chain (Length 3).
+    // It should DUMP B's chain and replace it with A's chain.
+    node_c.receive_block(node_a.chain.chain.clone());
+    println!(
+        "Node C latest block: {}",
+        node_c.chain.chain.last().unwrap().data
+    );
 }
 
+#[derive(Clone)]
 struct Block {
     index: u64,
     timestamp: String,
